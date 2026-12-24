@@ -10,3 +10,5 @@ build-library/
 build-library-native/
 build-native/
 node_modules/
+.mypy_cache/
+.pytest_cache/

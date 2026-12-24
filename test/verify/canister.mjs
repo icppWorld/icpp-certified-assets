@@ -1,15 +1,13 @@
-// The test canister on the local network: its methods, DFINITY's verifier for
-// its answers, and the network's own HTTP gateway.
+// The test canister on the local network: its methods, and DFINITY's verifier
+// for its answers.
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { verifyRequestResponsePair } from '@dfinity/response-verification';
 import { Actor, HttpAgent } from '@icp-sdk/core/agent';
 import { Principal } from '@icp-sdk/core/principal';
 
-const gateway = new URL(process.env.GATEWAY_URL);
 const canisterId = Principal.fromText(process.env.CANISTER_ID);
 
-const agent = await HttpAgent.create({ host: gateway.origin, shouldFetchRootKey: true });
+const agent = await HttpAgent.create({ host: process.env.GATEWAY_URL, shouldFetchRootKey: true });
 
 export const canister = Actor.createActor(
   ({ IDL }) => {
@@ -24,9 +22,7 @@ export const canister = Actor.createActor(
     });
     return IDL.Service({
       http_request: IDL.Func([HttpRequest], [HttpResponse], ['query']),
-      http_request_cost: IDL.Func([HttpRequest], [IDL.Nat64], ['query']),
       set: IDL.Func([IDL.Record(request)], [], []),
-      remove: IDL.Func([IDL.Text], [IDL.Bool], []),
       certify: IDL.Func([], [], []),
       reset: IDL.Func([], [], []),
     });
@@ -83,20 +79,3 @@ export const assertRefused = (request, response, what) =>
     (error) => error.constructor.name === 'ResponseVerificationError',
     what,
   );
-
-// The answer through the gateway, on the address where it checks the proof
-export const getThroughGateway = (path, headers = {}, method = 'GET') =>
-  new Promise((resolve, reject) => {
-    const host = `${canisterId.toText()}.localhost:${gateway.port}`;
-    http
-      .request({ host: '127.0.0.1', port: gateway.port, method, path, headers: { ...headers, Host: host } }, (message) => {
-        const chunks = [];
-        message.on('data', (chunk) => chunks.push(chunk));
-        message.on('end', () =>
-          resolve({ status: message.statusCode, headers: message.headers, body: Buffer.concat(chunks) }),
-        );
-        message.on('error', reject);
-      })
-      .on('error', reject)
-      .end();
-  });

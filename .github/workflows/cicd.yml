@@ -56,10 +56,19 @@ jobs:
           make test-identity
       - name: static checks
         run: make check-static
+      - name: unit tests on the Mock IC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y "libclang-rt-$(clang++ -dumpversion | cut -d. -f1)-dev"
+          make test-native
       - name: build the test canister
         run: make build
       - name: start a local network
         working-directory: test/canister
         run: icp network start -d
-      - name: the answers pass DFINITY's verifier and the gateway
-        run: make test
+      - name: deploy the test canister
+        run: make deploy
+      - name: the answers pass DFINITY's verifier
+        run: make test-verify
+      - name: smoke tests, through the gateway
+        run: make test-smoke

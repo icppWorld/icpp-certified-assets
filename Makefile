@@ -5,7 +5,8 @@ SHELL := /bin/bash
 TEST_IDENTITY ?= icpp-certified-assets-test
 ICP_ARGS := --environment local --identity $(TEST_IDENTITY)
 
-.PHONY: build test-identity test check-static cpp-format cpp-format-check
+.PHONY: build test-identity deploy test test-native test-verify test-smoke
+.PHONY: check-static cpp-format cpp-format-check python-format python-check
 
 build:
 	cd test/canister && icpp build-wasm
@@ -14,22 +15,46 @@ test-identity:
 	icp identity new $(TEST_IDENTITY) --storage plaintext >/dev/null
 
 # Needs the build, and a local network: cd test/canister && icp network start -d
-test:
-	cd test/verify && npm ci
+deploy:
 	cd test/canister && icp deploy test_canister --mode reinstall --yes $(ICP_ARGS)
+
+# All but test-native need the deployed canister
+test: test-native test-verify test-smoke
+
+# The library alone, on icpp's Mock IC. Leaks are not checked: the Mock IC has
+# some of its own.
+test-native:
+	cd test/canister && icpp build-native && ASAN_OPTIONS=detect_leaks=0 icpp run-native
+
+# The answers, checked with DFINITY's own verifier
+test-verify:
+	cd test/verify && npm ci
 	export CANISTER_ID=$$(cd test/canister && icp canister status test_canister --id-only $(ICP_ARGS)); \
 	export GATEWAY_URL=$$(cd test/canister && icp network status --json --environment local | \
 	  python3 -c 'import json, sys; print(json.load(sys.stdin)["gateway_url"])'); \
 	cd test/verify && node --test --test-concurrency=1
 
+# The canister's methods, and its answers through the network's HTTP gateway
+test-smoke:
+	cd test/canister && pytest -vv --network local --identity $(TEST_IDENTITY) ../smoke
+
 # clang-format comes with icpp-pro's wasi-sdk
 CLANG_FORMAT = $(shell python -c "from icpp import config_default as c; print(c.WASI_SDK_COMPILER_ROOT / 'bin/clang-format')")
-CPP_FILES := $(wildcard src/*.cpp src/*.h test/canister/*.cpp test/canister/*.h)
+CPP_FILES := $(wildcard src/*.cpp src/*.h test/canister/*.cpp test/canister/*.h test/native/*.cpp test/native/*.h)
+PYTHON_FILES := $(wildcard test/native/*.py test/smoke/*.py)
 
-check-static: cpp-format-check
+check-static: cpp-format-check python-check
 
 cpp-format:
 	$(CLANG_FORMAT) --style=file -i $(CPP_FILES)
 
 cpp-format-check:
 	$(CLANG_FORMAT) --style=file --dry-run --Werror $(CPP_FILES)
+
+python-format:
+	black $(PYTHON_FILES)
+
+python-check:
+	black --check $(PYTHON_FILES)
+	mypy --strict --ignore-missing-imports $(PYTHON_FILES)
+	PYTHONPATH=test/smoke pylint $(PYTHON_FILES)

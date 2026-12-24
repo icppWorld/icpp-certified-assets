@@ -1,12 +1,11 @@
-// Checks the answers of the test canister with DFINITY's own verifier and
-// through the gateway of the local network. See the Makefile for how to run it.
+// Checks the answers of the test canister with DFINITY's own verifier. See the
+// Makefile for how to run it.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import {
   assertRefused,
   canister,
-  getThroughGateway,
   getVerified,
   requestFor,
   setFile,
@@ -35,22 +34,6 @@ test('a page passes the check, with its status, headers and body', async () => {
   assert.ok(response.headers.some(([name, value]) => name === 'X-Test' && value === 'one'));
 });
 
-test('a page passes the gateway', async () => {
-  const { status, headers, body } = await getThroughGateway('/');
-  assert.equal(status, 200, body.toString());
-  assert.equal(body.toString(), page);
-  assert.equal(headers['content-type'], 'text/html; charset=utf-8');
-  assert.equal(headers['x-test'], 'one');
-});
-
-test('a query string and HEAD pass the gateway', async () => {
-  assert.equal((await getThroughGateway('/index.html?v=1&x=%2F')).body.toString(), page);
-  const head = await getThroughGateway('/', {}, 'HEAD');
-  assert.equal(head.status, 200);
-  assert.equal(head.headers['x-test'], 'one');
-  assert.equal(head.body.length, 0);
-});
-
 test('an embedded file is served plain and compressed, on one address', async () => {
   const body = 'embedded embedded embedded embedded\n';
   const encodings = [
@@ -72,26 +55,6 @@ test('an embedded file is served plain and compressed, on one address', async ()
       const received = Uint8Array.from(response.body);
       assert.equal(text(compressed ? gunzipSync(received) : received), body);
     }
-  }
-  const zipped = await getThroughGateway('/embedded/', { 'Accept-Encoding': 'gzip' });
-  assert.equal(zipped.status, 200);
-  assert.equal(zipped.headers['content-encoding'], 'gzip');
-  assert.equal(gunzipSync(zipped.body).toString(), body);
-  assert.equal((await getThroughGateway('/embedded/')).body.toString(), body);
-});
-
-test('an embedded file cannot be replaced or removed', async () => {
-  for (const path of ['/embedded/index.html', '/embedded/']) {
-    await assert.rejects(setFile(path, 'x'), /embedded file/);
-    await assert.rejects(canister.remove(path), /embedded file/);
-  }
-});
-
-test('the gateway refuses forged answers', async () => {
-  for (const forged of ['body', 'status', 'header', 'address']) {
-    const { status, body } = await getThroughGateway('/', { 'x-forge': forged });
-    assert.ok(status >= 500, `forged ${forged}: ${status}`);
-    assert.ok(!body.includes('It works'), `forged ${forged}`);
   }
 });
 
@@ -144,9 +107,6 @@ test('addresses that do not exist', async () => {
     assert.equal(response.status_code, 404, url);
     assert.equal(text(response.body), 'Not found\n', url);
   }
-  const { status, body } = await getThroughGateway('/docs/nope?x=1');
-  assert.equal(status, 404);
-  assert.equal(body.toString(), 'Not found\n');
 });
 
 test('other status codes', async () => {
@@ -154,41 +114,11 @@ test('other status codes', async () => {
   assert.equal(moved.status_code, 308);
   assert.equal((await getVerified('/gone')).status_code, 410);
   assert.equal((await getVerified('/empty.txt')).body.length, 0);
-  const { status, headers } = await getThroughGateway('/old');
-  assert.equal(status, 308);
-  assert.equal(headers.location, 'https://example.com/new');
 });
 
 test('a page as the fallback', async () => {
   await setFile('*', 'any page', { headers: [['Content-Type', 'text/html'], ['X-Test', 'fallback']] });
   await canister.certify();
   assert.equal(text((await getVerified('/a/b/c?d')).body), 'any page');
-  const { status, headers, body } = await getThroughGateway('/a/b/c?d=e');
-  assert.equal(status, 200);
-  assert.equal(headers['x-test'], 'fallback');
-  assert.equal(body.toString(), 'any page');
   assert.equal(text((await getVerified('/docs/')).body), 'docs');
-});
-
-test('an answer needs certify after a change', async () => {
-  await setFile('/new.txt', 'new');
-  await assert.rejects(canister.http_request(requestFor('/')), /call certify/);
-  await canister.certify();
-  assert.equal(text((await getVerified('/new.txt')).body), 'new');
-  assert.equal(await canister.remove('/new.txt'), true);
-  assert.equal(await canister.remove('/new.txt'), false);
-  await canister.certify();
-  assert.equal(text((await getVerified('/new.txt')).body), 'any page');
-});
-
-test('mistakes are refused', async () => {
-  for (const path of ['', 'a', '//', '/a//b', '/<*>', '/a/<$>/b'])
-    await assert.rejects(setFile(path, 'x'), /certified_assets/, path);
-  for (const status of [100, 199, 206, 600]) await assert.rejects(setFile('/x', 'x', { status }), /status code/);
-  for (const header of [['', 'x'], ['a b', 'x'], ['a', 'x\r\nb: c'], ['a', 'é'], ['ic-certificate', 'x']])
-    await assert.rejects(setFile('/x', 'x', { headers: [header] }), /header/);
-});
-
-test('the cost of an answer', async (t) => {
-  for (const url of ['/', '/nope']) t.diagnostic(`${url}: ${await canister.http_request_cost(requestFor(url))} instructions`);
 });
