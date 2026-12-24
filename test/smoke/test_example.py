@@ -1,5 +1,5 @@
 """The example: a folder through the build step, the compiler and the gateway,
-then an upgrade to a changed folder"""
+then an upgrade to an app that has the library from the archive of a release"""
 
 import gzip
 import random
@@ -21,22 +21,48 @@ ROOT = Path(__file__).parent.resolve() / "../.."
 EXAMPLE = ROOT / "example"
 
 
-def build(folder: Path) -> str:
-    """Builds the example with the files of a folder; returns what it took"""
+def make_app(folder: Path) -> Path:
+    """The example as an app of its own, which vendors the archive that a release
+    of the last commit would have, as the README describes"""
+    app = folder / "app"
+    skip = shutil.ignore_patterns("._*", "files.cpp", "build*", ".icp")
+    shutil.copytree(EXAMPLE, app, ignore=skip)
+    archive = subprocess.run(
+        [ROOT / "scripts/make-release-archive.sh", folder],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    vendor = app / "vendor/icpp-certified-assets"
+    vendor.mkdir(parents=True)
     subprocess.run(
-        [sys.executable, ROOT / "tools/embed_assets.py", folder, "src/files.cpp"],
-        cwd=EXAMPLE,
+        ["tar", "-xzf", archive, "--strip-components", "1", "-C", vendor], check=True
+    )
+    config = (app / "icpp.toml").read_text(encoding="utf-8")
+    assert '"../src' in config
+    (app / "icpp.toml").write_text(
+        config.replace('"../src', '"vendor/icpp-certified-assets/src'),
+        encoding="utf-8",
+    )
+    return app
+
+
+def build(app: Path, library: Path, folder: Path) -> str:
+    """Builds an app with the files of a folder; returns what it took"""
+    subprocess.run(
+        [sys.executable, library / "tools/embed_assets.py", folder, "src/files.cpp"],
+        cwd=app,
         check=True,
     )
     start = time.monotonic()
     subprocess.run(
-        ["icpp", "build-wasm", "--to-compile", "mine-no-lib"], cwd=EXAMPLE, check=True
+        ["icpp", "build-wasm", "--to-compile", "mine-no-lib"], cwd=app, check=True
     )
     seconds = time.monotonic() - start
     # The largest process so far; in KiB on Linux
     memory = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
     size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
-    wasm = (EXAMPLE / "build/example.wasm").stat().st_size
+    wasm = (app / "build/example.wasm").stat().st_size
     return (
         f"{size:,} bytes of files: built in {seconds:.0f} s, with a compiler of "
         f"at most {memory} MiB; the wasm has {wasm:,} bytes"
@@ -80,7 +106,7 @@ def test__example(network: str, identity: str, tmp_path: Path, capsys: Any) -> N
     """The example as it is, then upgraded to other files, 0.9 MB of them"""
     example = Site(network, identity, "example")
     files = EXAMPLE / "files"
-    took = build(files)
+    took = build(EXAMPLE, ROOT, files)
     example.icp("deploy", "example", "--mode", "auto", "--yes")
     check_files(example, files)
     assert example.get("/style.css").headers["content-type"] == (
@@ -98,7 +124,13 @@ def test__example(network: str, identity: str, tmp_path: Path, capsys: Any) -> N
         words = " ".join(str(generator.randrange(10**6)) for _ in range(22_000))
         (changed / f"app{i}.js").write_text(words, encoding="ascii")
     (changed / "font.woff2").write_bytes(generator.randbytes(450_000))
-    took_changed = build(changed)
+    app = make_app(tmp_path)
+    library = app / "vendor/icpp-certified-assets"
+    version = (ROOT / "version.txt").read_text(encoding="ascii")
+    assert (library / "version.txt").read_text(encoding="ascii") == version
+    took_changed = build(app, library, changed)
+    # Where test/canister/icp.yaml has it
+    shutil.copy(app / "build/example.wasm", EXAMPLE / "build/example.wasm")
     example.icp("deploy", "example", "--mode", "upgrade", "--yes")
     check_files(example, changed)
     assert example.get("/docs/").status == 404
