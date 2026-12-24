@@ -33,11 +33,14 @@ version 2). This library makes the certificates, in C++:
    python vendor/icpp-certified-assets/tools/embed_assets.py files src/files.cpp
    ```
 
-   `--exclude '*.map'` leaves files out. Hidden files, such as `.env`, stop the
-   build, except `.well-known`. The same folder gives the same C++ file, on every
-   system: an accent is always one with its letter (Unicode NFC) in an address.
-   The compressed copies come from Python's zlib, so for builds that anyone can
-   reproduce, fix the version of Python as well.
+   `--exclude '*.map'` leaves files out by name, and `--exclude '/docs/*'` by
+   address; the script warns when one matches nothing. Hidden files, such as
+   `.env`, stop the build, except `.well-known`.
+
+   The same folder gives the same C++ file, on every system: an accent is always
+   one with its letter (Unicode NFC) in an address. The compressed copies come
+   from Python's zlib, so for builds that anyone can reproduce, fix the version of
+   Python as well.
 
 4. Serve them:
 

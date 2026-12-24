@@ -165,14 +165,17 @@ def test__exclude(tmp_path: Path, options: List[str], left: List[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    "pattern", ["docs", "docs/", "/docs/", "docs/*.map", "/docs/*", "docs/b*"]
+    "pattern",
+    ["docs/", "/docs/", "docs/*.map", "**/*.map", "./docs", "/./docs", "//docs", "/"],
 )
-def test__exclude_slashes(tmp_path: Path, pattern: str) -> None:
-    """An address can be written without the first slash, or with a last one"""
+def test__exclude_other_forms(tmp_path: Path, pattern: str) -> None:
+    """A pattern that is neither a name nor an address could match less than
+    it seems to, and let files through"""
     folder = write(tmp_path / "site", {"a.js": b"a", "docs/b.js.map": b"b"})
     result = run(folder, tmp_path / "out.cpp", "--exclude", pattern)
-    assert (result.returncode, result.stderr) == (0, "")
-    assert list(read((tmp_path / "out.cpp").read_text("ascii"))) == ["/a.js"]
+    assert result.returncode != 0
+    assert "--exclude takes a name" in result.stderr
+    assert not (tmp_path / "out.cpp").exists()
 
 
 @pytest.mark.parametrize("pattern", ["A.JS", "*.css", "/b.js.map", ".env"])
@@ -227,6 +230,7 @@ def test__mistakes(tmp_path: Path) -> None:
     """Mistakes stop the build with a message, and leave no output, also not
     that of an earlier build"""
     folder = write(tmp_path / "site", {"a.txt": b"a"})
+    earlier = embed(folder)
     (tmp_path / "empty").mkdir()
     output = tmp_path / "out.cpp"
     for arguments, message in [
@@ -237,11 +241,24 @@ def test__mistakes(tmp_path: Path) -> None:
         ((folder, output, "--name", "a b"), "not a C++ name"),
         ((folder, output, "--name", ""), "not a C++ name"),
     ]:
-        output.write_text("an earlier build", encoding="ascii")
+        output.write_text(earlier, encoding="ascii")
         result = run(*arguments)
         assert result.returncode != 0
         assert message in result.stderr
         assert not output.exists()
+
+
+def test__other_output(tmp_path: Path) -> None:
+    """A mistake in the command deletes no file of the user"""
+    source = write(tmp_path, {"main.cpp": b"int main() {}\n"}) / "main.cpp"
+    assert run(tmp_path / "none", source).returncode != 0
+    assert source.read_bytes() == b"int main() {}\n"
+
+
+def test__standard_output(tmp_path: Path) -> None:
+    """The output can go to a pipe"""
+    folder = write(tmp_path / "site", {"a.txt": b"a"})
+    assert run(folder, "/dev/stdout").stdout == embed(folder)
 
 
 @pytest.mark.parametrize("name", [".env", "docs/.env", ".git/config"])
