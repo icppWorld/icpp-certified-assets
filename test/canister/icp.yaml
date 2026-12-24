@@ -1,0 +1,14 @@
+canisters:
+  - name: test_canister
+    build:
+      steps:
+        - type: pre-built
+          path: build/test_canister.wasm
+networks:
+  - name: local
+    mode: managed
+    gateway:
+      port: 0
+environments:
+  - name: local
+    network: local

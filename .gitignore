@@ -1,0 +1,14 @@
+._*
+.DS_Store
+.icp/
+.icp-identity
+_handoff/
+.claude/worktrees/
+__pycache__/
+build/
+build-library/
+build-library-native/
+build-native/
+node_modules/
+.mypy_cache/
+.pytest_cache/
