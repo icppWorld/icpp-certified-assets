@@ -98,7 +98,7 @@ def check_pattern(pattern: str) -> str:
     since one that matches less than it seems to would let files through"""
     if "/" in pattern:
         parts = pattern.split("/")
-        if parts[0] or any(part in ("", ".", "..") for part in parts[1:]):
+        if parts[0] or any(part in ("", ".", "..", "**") for part in parts[1:]):
             fail(
                 f"--exclude takes a name, such as '*.map', or an address, such "
                 f"as '/docs' or '/docs/*': {pattern}"
@@ -215,11 +215,12 @@ def main() -> None:
     )
     args = parser.parse_args()
     # So that a build that goes on after an error can't use the previous one
-    if args.output.is_file() and not args.output.is_symlink():
+    if args.output.is_file() and args.output.parent != Path("/dev"):
         with args.output.open("rb") as previous:
-            is_generated = previous.readline() == FIRST_LINE.encode("ascii")
-        if is_generated:
-            args.output.unlink()
+            first_line = previous.readline().rstrip()
+        if first_line == FIRST_LINE.rstrip().encode("ascii"):
+            # Through a link, the file itself
+            args.output.resolve().unlink()
     if not args.folder.is_dir():
         fail(f"not a folder: {args.folder}")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.name):

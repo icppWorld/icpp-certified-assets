@@ -166,7 +166,18 @@ def test__exclude(tmp_path: Path, options: List[str], left: List[str]) -> None:
 
 @pytest.mark.parametrize(
     "pattern",
-    ["docs/", "/docs/", "docs/*.map", "**/*.map", "./docs", "/./docs", "//docs", "/"],
+    [
+        "docs/",
+        "/docs/",
+        "docs/*.map",
+        "**/*.map",
+        "/**/*.map",
+        "/docs/**/*.map",
+        "./docs",
+        "/./docs",
+        "//docs",
+        "/",
+    ],
 )
 def test__exclude_other_forms(tmp_path: Path, pattern: str) -> None:
     """A pattern that is neither a name nor an address could match less than
@@ -246,6 +257,27 @@ def test__mistakes(tmp_path: Path) -> None:
         assert result.returncode != 0
         assert message in result.stderr
         assert not output.exists()
+
+
+def test__earlier_output(tmp_path: Path) -> None:
+    """A refused build leaves no earlier output, also not behind a link, or with
+    the line ends of Windows"""
+    earlier = embed(write(tmp_path / "site", {"a.txt": b"a"}))
+    output = tmp_path / "out.cpp"
+    output.write_bytes(earlier.replace("\n", "\r\n").encode("ascii"))
+    assert run(tmp_path / "none", output).returncode != 0
+    assert not output.exists()
+
+    target = tmp_path / "target.cpp"
+    target.write_text(earlier, encoding="ascii")
+    try:
+        output.symlink_to(target)
+    except OSError:
+        pytest.skip("this file system has no links")
+    assert run(tmp_path / "none", output).returncode != 0
+    assert not target.exists()
+    assert run(tmp_path / "site", output).returncode == 0
+    assert target.read_text("ascii") == earlier
 
 
 def test__other_output(tmp_path: Path) -> None:
