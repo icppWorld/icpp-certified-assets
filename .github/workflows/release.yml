@@ -2,12 +2,15 @@ name: release
 
 # Publishes the version in version.txt from the head of main, as
 # README-Release-Guide.md describes:
-#   gh workflow run release.yml -f tag=v0.1.0
+#   gh workflow run release.yml -f tag=v0.1.0 -f commit=<the merge commit>
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: "The release tag: v and the version in version.txt, such as v0.1.0"
+        required: true
+      commit:
+        description: "The full SHA of the release pull request's merge commit"
         required: true
 
 permissions:
@@ -26,6 +29,7 @@ jobs:
       actions: read
     env:
       TAG: ${{ inputs.tag }}
+      COMMIT: ${{ inputs.commit }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +39,8 @@ jobs:
         run: |
           fail() { echo "$1"; exit 1; }
           test "$GITHUB_REF" = refs/heads/main || fail "release from main only"
+          # What was merged later is not in the notes, nor in the release's scan
+          test "$GITHUB_SHA" = "$COMMIT" || fail "the head of main is $GITHUB_SHA"
           test "$TAG" = "v$(cat version.txt)" || fail "$TAG is not the version in version.txt: $(cat version.txt)"
           test -f "docs/release-notes/$TAG.md" || fail "docs/release-notes/$TAG.md is missing"
           # Fails when GitHub can't be asked, too

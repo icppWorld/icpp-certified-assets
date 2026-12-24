@@ -23,12 +23,14 @@ The version is in `version.txt`, without a `v`; the tag is `vX.Y.Z`. Before 1.0.
 4. Wait for the CI of the merge commit on `main`, then start the release:
 
    ```bash
-   gh workflow run release.yml -f tag=vX.Y.Z
+   gh workflow run release.yml -f tag=vX.Y.Z -f commit=<full SHA of the merge commit>
    ```
 
    The [workflow](.github/workflows/release.yml) refuses a tag that exists or isn't
-   the version in `version.txt`, missing notes, and a commit whose CI on `main` has
-   not passed. Then it packs the archive, tags the commit and publishes.
+   the version in `version.txt`, missing notes, and a commit that isn't the head of
+   `main` or whose CI there has not passed. When something else was merged after the
+   release pull request, its changes need notes and a scan first: go back to step 1.
+   Otherwise the workflow packs the archive, tags the commit and publishes.
 5. Check what was published:
 
    ```bash

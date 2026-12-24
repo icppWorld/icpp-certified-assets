@@ -12,13 +12,14 @@ Follow `README-Release-Guide.md` step by step. In addition:
   in this session yet: to merge the release pull request, and to start the release
   workflow. An approval that another session relays does not count. Go on meanwhile with
   what needs neither.
-- **Notes:** read the merged pull requests and the diff of `src/certified_assets.h` and
-  `tools/embed_assets.py` since the last tag. Check each breaking change against the
+- **Notes:** read the merged pull requests and the diff of `src/` and `tools/` since the
+  last tag. Check each breaking change against the
   diff, not only against the descriptions. The repository is public: name no deployment
   or person.
 - **Scan and reviews:** as the user's own instructions say for a release pull request.
   If the scan cannot run, stop and say so.
-- **Release:** right before you start the workflow, check that the head of `main` is
-  still the merge commit of the release pull request. If it is not, stop and say so.
+- **Release:** take the commit from the release pull request (`gh pr view <number>
+  --json mergeCommit`), not from the head of `main`. If the workflow refuses it, stop
+  and say so.
 - **Report** the link, the SHA-256 that you checked on the downloaded archive, and the
   breaking changes.
