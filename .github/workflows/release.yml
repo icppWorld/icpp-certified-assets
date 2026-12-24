@@ -28,7 +28,7 @@ jobs:
         run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
       - name: its CI on main passed
         run: |
-          passed=$(gh run list --workflow cicd.yml --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          passed=$(gh run list --workflow cicd.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
           test "$passed" -gt 0
       - name: make the release
         run: |

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import quote
@@ -47,7 +48,8 @@ def check_files(example: Site, folder: Path) -> None:
     for path in sorted(folder.rglob("*")):
         if not path.is_file() or path.name.startswith("._"):
             continue
-        address = f"/{path.relative_to(folder).as_posix()}"
+        name = path.relative_to(folder).as_posix()
+        address = f"/{unicodedata.normalize('NFC', name)}"
         addresses = [address]
         if path.name == "index.html":
             addresses.append(address.removesuffix("index.html"))

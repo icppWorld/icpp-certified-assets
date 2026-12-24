@@ -16,6 +16,7 @@ import fnmatch
 import re
 import struct
 import sys
+import unicodedata
 import zlib
 from pathlib import Path
 from typing import Iterator, List, Tuple
@@ -92,16 +93,26 @@ def gzip(data: bytes) -> bytes:
 
 def find_files(folder: Path, excluded: List[str]) -> List[Tuple[str, Path]]:
     """The files with their address, in the order of the addresses"""
+    unused = set(excluded)
 
     def walk(directory: Path, prefix: str) -> Iterator[Tuple[str, Path]]:
         for entry in directory.iterdir():
-            address = f"{prefix}/{entry.name}"
-            if any(
-                fnmatch.fnmatchcase(entry.name, pattern)
+            # Some disks of macOS list an accent apart from its letter, and
+            # links have them as one
+            name = unicodedata.normalize("NFC", entry.name)
+            address = f"{prefix}/{name}"
+            matches = [
+                pattern
+                for pattern in ALWAYS_EXCLUDED + excluded
+                if fnmatch.fnmatchcase(name, pattern)
                 or fnmatch.fnmatchcase(address, pattern)
-                for pattern in excluded
-            ):
+            ]
+            if matches:
+                unused.difference_update(matches)
                 continue
+            # It could be private, such as .env or .git
+            if name.startswith(".") and name != ".well-known":
+                fail(f"hidden file, leave it out with --exclude: {entry}")
             # It could bring in a file from outside the folder
             if entry.is_symlink():
                 fail(f"symbolic links are not supported: {entry}")
@@ -110,7 +121,14 @@ def find_files(folder: Path, excluded: List[str]) -> List[Tuple[str, Path]]:
             else:
                 yield address, entry
 
-    return sorted(walk(folder, ""))
+    files = sorted(walk(folder, ""))
+    if unused:
+        fail(f"--exclude matches nothing: {', '.join(sorted(unused))}")
+    addresses = [address for address, _ in files]
+    for first, second in zip(addresses, addresses[1:]):
+        if first == second:
+            fail(f"two files have the same address: {first}")
+    return files
 
 
 def literal(data: bytes) -> str:
@@ -178,14 +196,14 @@ def main() -> None:
         default=[],
         metavar="PATTERN",
         help="leave out what has this name, such as '*.map', or this address, "
-        "such as '/docs/*'; can be given more than once",
+        "such as '/docs/*'; can be given more than once; it must match something",
     )
     args = parser.parse_args()
     if not args.folder.is_dir():
         fail(f"not a folder: {args.folder}")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.name):
         fail(f"not a C++ name: {args.name}")
-    source = generate(args.folder, args.name, ALWAYS_EXCLUDED + args.exclude)
+    source = generate(args.folder, args.name, args.exclude)
     args.output.write_bytes(source.encode("ascii"))
 
 

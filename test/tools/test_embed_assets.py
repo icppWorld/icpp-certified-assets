@@ -154,10 +154,6 @@ def test__changed_file(tmp_path: Path) -> None:
         (["--exclude", "docs"], ["/a.js", "/a.js.map"]),
         (["--exclude", "/docs/x"], ["/a.js", "/a.js.map", "/docs/b.js.map"]),
         (["--exclude", "x", "--exclude", "/a.js"], ["/a.js.map", "/docs/b.js.map"]),
-        (
-            ["--exclude", "A.JS"],
-            ["/a.js", "/a.js.map", "/docs/b.js.map"] + ["/docs/x/c.txt"],
-        ),
     ],
 )
 def test__exclude(tmp_path: Path, options: List[str], left: List[str]) -> None:
@@ -166,6 +162,31 @@ def test__exclude(tmp_path: Path, options: List[str], left: List[str]) -> None:
     names += ["._a.js", ".DS_Store", "docs/._b", "docs/.DS_Store"]
     folder = write(tmp_path / "site", {name: b"x" for name in names})
     assert sorted(read(embed(folder, *options))) == left
+
+
+@pytest.mark.parametrize(
+    "pattern", ["A.JS", "*.css", "docs/*.map", "docs/", "/docs/", "/b.js.map"]
+)
+def test__exclude_nothing(tmp_path: Path, pattern: str) -> None:
+    """A pattern with a mistake would let through what it should leave out"""
+    folder = write(tmp_path / "site", {"a.js": b"a", "docs/b.js.map": b"b"})
+    result = run(folder, tmp_path / "out.cpp", "--exclude", pattern)
+    assert result.returncode != 0
+    assert f"--exclude matches nothing: {pattern}" in result.stderr
+    assert not (tmp_path / "out.cpp").exists()
+
+
+def test__accents(tmp_path: Path) -> None:
+    """An accent is one with its letter in the address, as in links, also when
+    the disk has them apart"""
+    folder = write(tmp_path / "site", {"cafe\u0301.txt": b"one"})
+    assert list(read(embed(folder))) == ["/caf\u00e9.txt"]
+    write(folder, {"caf\u00e9.txt": b"two"})
+    if len(list(folder.glob("caf*"))) < 2:
+        pytest.skip("this file system takes the two names as one")
+    result = run(folder, tmp_path / "out.cpp")
+    assert result.returncode != 0
+    assert "two files have the same address: /caf\u00e9.txt" in result.stderr
 
 
 def test__name(tmp_path: Path) -> None:
@@ -206,6 +227,23 @@ def test__mistakes(tmp_path: Path) -> None:
         assert result.returncode != 0
         assert message in result.stderr
         assert not output.exists()
+
+
+@pytest.mark.parametrize("name", [".env", "docs/.env", ".git/config"])
+def test__hidden_file(tmp_path: Path, name: str) -> None:
+    """A hidden file could be private: it stops the build, or is left out"""
+    folder = write(tmp_path / "site", {"a.txt": b"a", name: b"private"})
+    result = run(folder, tmp_path / "out.cpp")
+    assert result.returncode != 0
+    assert "hidden file" in result.stderr
+    assert not (tmp_path / "out.cpp").exists()
+    assert list(read(embed(folder, "--exclude", ".*"))) == ["/a.txt"]
+
+
+def test__well_known(tmp_path: Path) -> None:
+    """The one hidden folder that websites serve"""
+    folder = write(tmp_path / "site", {".well-known/ic-domains": b"example.com"})
+    assert list(read(embed(folder))) == ["/.well-known/ic-domains"]
 
 
 def test__symbolic_link(tmp_path: Path) -> None:
