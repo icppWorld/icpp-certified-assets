@@ -34,6 +34,8 @@ def test__restart(site: Site) -> None:
     site.set("/a", "still here")
     site.certify()
     site.icp("canister", "stop", CANISTER_NAME)
-    assert site.get("/a").status >= 400
-    site.icp("canister", "start", CANISTER_NAME)
+    try:
+        assert site.get("/a").status >= 400
+    finally:
+        site.icp("canister", "start", CANISTER_NAME)
     assert site.get("/a").body == b"still here"
