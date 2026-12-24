@@ -1,0 +1,93 @@
+"""The example: a folder through the build step, the compiler and the gateway,
+then an upgrade to a changed folder"""
+
+import gzip
+import random
+import resource
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from canister_site import Site
+
+ROOT = Path(__file__).parent.resolve() / "../.."
+EXAMPLE = ROOT / "example"
+
+
+def build(folder: Path) -> str:
+    """Builds the example with the files of a folder; returns what it took"""
+    subprocess.run(
+        [sys.executable, ROOT / "tools/embed_assets.py", folder, "src/files.cpp"],
+        cwd=EXAMPLE,
+        check=True,
+    )
+    start = time.monotonic()
+    subprocess.run(
+        ["icpp", "build-wasm", "--to-compile", "mine-no-lib"], cwd=EXAMPLE, check=True
+    )
+    seconds = time.monotonic() - start
+    # The largest process so far; in KiB on Linux
+    memory = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+    size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+    wasm = (EXAMPLE / "build/example.wasm").stat().st_size
+    return (
+        f"{size:,} bytes of files: built in {seconds:.0f} s, with a compiler of "
+        f"at most {memory} MiB; the wasm has {wasm:,} bytes"
+    )
+
+
+def check_files(example: Site, folder: Path) -> None:
+    """Compares each file with what the gateway serves"""
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file() or path.name.startswith("._"):
+            continue
+        address = f"/{path.relative_to(folder).as_posix()}"
+        addresses = [address]
+        if path.name == "index.html":
+            addresses.append(address[: -len("index.html")])
+        for url in map(quote, addresses):
+            plain = example.get(url)
+            assert plain.status == 200, url
+            assert plain.body == path.read_bytes(), url
+            assert plain.headers["x-content-type-options"] == "nosniff", url
+            zipped = example.get(url, {"Accept-Encoding": "gzip"})
+            body = zipped.body
+            if zipped.headers["content-encoding"] == "gzip":
+                body = gzip.decompress(body)
+            assert body == path.read_bytes(), url
+    missing = example.get("/no/such/page")
+    assert (missing.status, missing.body) == (404, b"<h1>No such page</h1>\n")
+
+
+def test__example(network: str, identity: str, tmp_path: Path, capsys: Any) -> None:
+    """The example as it is, then upgraded to other files, 0.9 MB of them"""
+    example = Site(network, identity, "example")
+    files = EXAMPLE / "files"
+    took = build(files)
+    example.icp("deploy", "example", "--mode", "auto", "--yes")
+    check_files(example, files)
+    assert example.get("/style.css").headers["content-type"] == (
+        "text/css; charset=utf-8"
+    )
+
+    changed = tmp_path / "files"
+    shutil.copytree(files, changed, ignore=shutil.ignore_patterns("._*"))
+    shutil.rmtree(changed / "docs")
+    (changed / "index.html").write_text("<p>changed</p>", encoding="utf-8")
+    (changed / "a file \u00e9.txt").write_bytes(b"\x00123??/\n" + bytes(range(256)))
+    (changed / "empty.txt").write_bytes(b"")
+    generator = random.Random(1)
+    for i in range(3):
+        words = " ".join(str(generator.randrange(10**6)) for _ in range(22_000))
+        (changed / f"app{i}.js").write_text(words, encoding="ascii")
+    (changed / "font.woff2").write_bytes(generator.randbytes(450_000))
+    took_changed = build(changed)
+    example.icp("deploy", "example", "--mode", "upgrade", "--yes")
+    check_files(example, changed)
+    assert example.get("/docs/").status == 404
+    with capsys.disabled():
+        print(f"\n{took}\n{took_changed}")

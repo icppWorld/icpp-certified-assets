@@ -4,6 +4,11 @@ canisters:
       steps:
         - type: pre-built
           path: build/test_canister.wasm
+  - name: example
+    build:
+      steps:
+        - type: pre-built
+          path: ../../example/build/example.wasm
 networks:
   - name: local
     mode: managed

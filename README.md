@@ -1,2 +1,114 @@
 # icpp-certified-assets
-Serve certified web assets from a C++ canister on the Internet Computer, built with icpp-pro
+
+Serve certified web assets from a C++ canister on the Internet Computer, built
+with [icpp-pro](https://github.com/icppWorld/icpp-pro).
+
+The HTTP gateways of the Internet Computer check each answer of a canister
+against a certificate, and refuse it when a node changed it
+([response verification](https://docs.internetcomputer.org/references/http-gateway-protocol-spec),
+version 2). This library makes the certificates, in C++:
+
+- files that are compiled into the wasm, so that a hash of the wasm covers them
+- answers that the canister sets at run time, with any headers and status code
+- a fallback for every address that has no answer
+
+## Use it
+
+1. Take `src/` and `tools/` from the archive of a
+   [release](https://github.com/icppWorld/icpp-certified-assets/releases), whose
+   notes have its SHA-256, and put them in your repository, for example in
+   `vendor/icpp-certified-assets`. It needs icpp-pro 7.6.0 or later, and nothing
+   else.
+
+2. Add it to your `icpp.toml`:
+
+   ```toml
+   cpp_paths = ["src/*.cpp", "vendor/icpp-certified-assets/src/*.cpp"]
+   cpp_include_dirs = ["vendor/icpp-certified-assets/src"]
+   ```
+
+3. Before each build, turn the folder with your files into a C++ file:
+
+   ```bash
+   python vendor/icpp-certified-assets/tools/embed_assets.py files src/files.cpp
+   ```
+
+   `--exclude '*.map'` leaves files out. The same folder gives the same C++ file.
+   The compressed copies come from Python's zlib, so for builds that anyone can
+   reproduce, fix the version of Python as well.
+
+4. Serve them:
+
+   ```cpp
+   #include "certified_assets.h"
+
+   using namespace certified_assets;
+
+   extern const std::span<const EmbeddedFile> embedded_files;
+   std::unique_ptr<CertifiedAssets> assets;
+
+   // Call this in canister_init and in canister_post_upgrade
+   void start(IC_API &ic_api) {
+     assets = std::make_unique<CertifiedAssets>();
+     assets->add(embedded_files);
+     assets->set("/hello", {200, {{"Content-Type", "text/plain"}}, "Hello\n"});
+     assets->certify(ic_api);
+   }
+
+   void http_request() {
+     IC_API ic_api(CanisterQuery{std::string(__func__)}, false);
+     IC_HttpRequest request;
+     ic_api.from_wire(request);
+     ic_api.to_wire(assets->respond(ic_api, request));
+   }
+   ```
+
+[example/](example) is a complete canister, and
+[src/certified_assets.h](src/certified_assets.h) describes every function.
+
+## Good to know
+
+- **Call `certify` after every change**, before the message ends. Until then,
+  `respond` traps, rather than give an answer that the gateways refuse.
+- **An upgrade forgets the answers that were set at run time.** Set them again in
+  `canister_post_upgrade`. The embedded files are those of the new wasm.
+- **Addresses:** `/docs/index.html` also answers at `/docs/`, but not at `/docs`.
+  Paths are decoded, and the query string makes no difference.
+- **Embedded files keep their address:** nothing can replace or remove them at run
+  time.
+- **Every method gets the answer of a GET.** A certificate doesn't cover the
+  method, so an answer for only some methods could be passed off as the answer to
+  another. The gateways leave out the body for HEAD.
+- **Compression:** an embedded file comes with a gzip copy when that is smaller,
+  for browsers that accept it.
+- **Limits:** 2,000,000 bytes for a body, 65,536 for the headers together. There
+  are no range requests, and no answers with status code 206 or below 200.
+- **No ETag:** a browser that asks again gets the whole file. Set `Cache-Control`
+  to avoid that.
+- **Mistakes trap**, with a message that starts with `certified_assets:`.
+- The library exports no canister methods.
+
+An answer takes about 0.1 million instructions for a small site, and there is
+nothing to pay for a query.
+
+## Develop
+
+`make` has the steps, in the order of [the CI](.github/workflows/cicd.yml):
+
+| Step                | What it does                                                          |
+|---------------------|-----------------------------------------------------------------------|
+| `make check-static` | Checks the format, the types and the style                            |
+| `make test-tools`   | Tests the build step                                                  |
+| `make test-native`  | Unit tests of the library, on icpp's Mock IC                          |
+| `make build`        | Builds the test canister                                              |
+| `make deploy`       | Deploys it to a local network                                         |
+| `make test-verify`  | Checks its answers with DFINITY's own verifier                        |
+| `make test-smoke`   | Tests it, and the example, through the gateway of the local network   |
+
+To release, push a tag such as `v0.1.0` on `main`, once its CI passed. The
+[release workflow](.github/workflows/release.yml) makes the archive, and puts its
+SHA-256 in the notes.
+
+## License
+
+MIT

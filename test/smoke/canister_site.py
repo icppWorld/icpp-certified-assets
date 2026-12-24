@@ -1,10 +1,11 @@
-"""The test canister on the local network, through its Candid methods and
-through the network's HTTP gateway"""
+"""A canister on the local network, through its Candid methods and through the
+network's HTTP gateway"""
 
 import http.client
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -62,16 +63,25 @@ class Answer:
 
 
 class Site:
-    """The deployed test canister"""
+    """A canister of the project in test/canister"""
 
-    def __init__(self, network: str, identity: str) -> None:
+    def __init__(
+        self, network: str, identity: str, canister_name: str = CANISTER_NAME
+    ) -> None:
         self.network = network
         self.identity = identity
-        self.canister_id = get_canister_id(
-            icp_yaml_path=ICP_YAML_PATH, canister_name=CANISTER_NAME, network=network
-        )
+        self.canister_name = canister_name
         self.port = int(
             get_local_webserver_port(icp_yaml_path=ICP_YAML_PATH, network=network)
+        )
+
+    @cached_property
+    def canister_id(self) -> str:
+        """The principal of the canister, once it is deployed"""
+        return get_canister_id(
+            icp_yaml_path=ICP_YAML_PATH,
+            canister_name=self.canister_name,
+            network=self.network,
         )
 
     def try_call(
@@ -81,7 +91,7 @@ class Site:
         return flatten_candid_text(
             call_canister_api(
                 icp_yaml_path=ICP_YAML_PATH,
-                canister_name=CANISTER_NAME,
+                canister_name=self.canister_name,
                 canister_method=method,
                 canister_argument=argument,
                 network=self.network,
