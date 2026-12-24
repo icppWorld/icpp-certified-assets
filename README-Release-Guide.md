@@ -37,8 +37,8 @@ The version is in `version.txt`, without a `v`; the tag is `vX.Y.Z`. Before 1.0.
    gh release download vX.Y.Z --dir <an empty folder>
    ```
 
-   `sha256sum -c` in that folder accepts the archive, the description names the same
-   hash, and the tag is on the merge commit.
+   `sha256sum -c *.sha256` in that folder accepts the archive, the description names
+   the same hash, and the tag is on the merge commit.
 6. Tell the apps that use the library, such as
    [email-canister](https://github.com/onicai/email-canister): the version, the
    SHA-256, and whether it fixes a vulnerability.
