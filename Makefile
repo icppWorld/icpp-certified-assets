@@ -46,7 +46,7 @@ test-smoke:
 
 # clang-format comes with icpp-pro's wasi-sdk
 CLANG_FORMAT = $(shell python -c "from icpp import config_default as c; print(c.WASI_SDK_COMPILER_ROOT / 'bin/clang-format')")
-CPP_FILES := $(wildcard src/*.cpp src/*.h test/canister/*.cpp test/canister/*.h test/native/*.cpp test/native/*.h example/src/example.*)
+CPP_FILES := $(wildcard src/*.cpp src/*.h test/canister/*.cpp test/canister/*.h test/native/*.cpp test/native/*.h example/src/example.cpp example/src/example.h)
 PYTHON_FILES := $(wildcard tools/*.py test/tools/*.py test/native/*.py test/smoke/*.py)
 
 check-static: cpp-format-check python-check
@@ -62,5 +62,5 @@ python-format:
 
 python-check:
 	black --check $(PYTHON_FILES)
-	MYPYPATH=tools mypy --strict --ignore-missing-imports $(PYTHON_FILES)
-	PYTHONPATH=test/smoke:tools pylint $(PYTHON_FILES)
+	mypy --strict --ignore-missing-imports $(PYTHON_FILES)
+	PYTHONPATH=test/smoke pylint $(PYTHON_FILES)

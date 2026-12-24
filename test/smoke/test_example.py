@@ -9,8 +9,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import quote
+
+import pytest
 
 from canister_site import Site
 
@@ -48,7 +50,7 @@ def check_files(example: Site, folder: Path) -> None:
         address = f"/{path.relative_to(folder).as_posix()}"
         addresses = [address]
         if path.name == "index.html":
-            addresses.append(address[: -len("index.html")])
+            addresses.append(address.removesuffix("index.html"))
         for url in map(quote, addresses):
             plain = example.get(url)
             assert plain.status == 200, url
@@ -61,6 +63,14 @@ def check_files(example: Site, folder: Path) -> None:
             assert body == path.read_bytes(), url
     missing = example.get("/no/such/page")
     assert (missing.status, missing.body) == (404, b"<h1>No such page</h1>\n")
+
+
+@pytest.fixture(autouse=True)
+def fixture_clean_up() -> Iterator[None]:
+    """Leaves no build with the files of these tests in the example"""
+    yield
+    for name in ("src/files.cpp", "build/example.wasm"):
+        (EXAMPLE / name).unlink(missing_ok=True)
 
 
 def test__example(network: str, identity: str, tmp_path: Path, capsys: Any) -> None:

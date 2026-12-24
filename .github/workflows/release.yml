@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -25,6 +26,10 @@ jobs:
           persist-credentials: false
       - name: the tag is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - name: its CI on main passed
+        run: |
+          passed=$(gh run list --workflow cicd.yml --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          test "$passed" -gt 0
       - name: make the release
         run: |
           name="icpp-certified-assets-$TAG"

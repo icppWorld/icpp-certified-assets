@@ -63,8 +63,16 @@ version 2). This library makes the certificates, in C++:
    }
    ```
 
-[example/](example) is a complete canister, and
-[src/certified_assets.h](src/certified_assets.h) describes every function.
+[src/certified_assets.h](src/certified_assets.h) describes every function, and
+[example/](example) is a complete canister. To run it on a local network:
+
+```bash
+cd example
+python ../tools/embed_assets.py files src/files.cpp
+icpp build-wasm
+icp network start -d
+icp deploy
+```
 
 ## Good to know
 
@@ -105,9 +113,9 @@ nothing to pay for a query.
 | `make test-verify`  | Checks its answers with DFINITY's own verifier                        |
 | `make test-smoke`   | Tests it, and the example, through the gateway of the local network   |
 
-To release, push a tag such as `v0.1.0` on `main`, once its CI passed. The
-[release workflow](.github/workflows/release.yml) makes the archive, and puts its
-SHA-256 in the notes.
+To release, push a tag such as `v0.1.0` for a commit on `main` whose CI passed.
+The [release workflow](.github/workflows/release.yml) checks that, makes the
+archive, and puts its SHA-256 in the notes.
 
 ## License
 

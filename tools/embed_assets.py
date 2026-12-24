@@ -60,16 +60,26 @@ CONTENT_TYPES = {
 }
 UNKNOWN_CONTENT_TYPE = "application/octet-stream"
 
+# How many bytes go on a line of the C++ file
+LINE_SIZE = 64
+
+# What a C++ string literal needs in place of a byte. Always three digits, so that
+# a digit after it is not taken with it. A question mark could start a trigraph
+ESCAPES = {
+    byte: f"\\{byte:03o}"
+    for byte in range(256)
+    if not 0x20 <= byte < 0x7F or byte in b'"\\?'
+}
+
 
 def fail(message: str) -> None:
     """Ends the script with an error"""
     sys.exit(f"embed_assets: {message}")
 
 
-def content_type(path: str) -> str:
+def content_type(path: Path) -> str:
     """The content type that goes with the end of the file's name"""
-    extension = path.rsplit("/", 1)[-1].rpartition(".")[2].lower()
-    return CONTENT_TYPES.get(extension, UNKNOWN_CONTENT_TYPE)
+    return CONTENT_TYPES.get(path.suffix[1:].lower(), UNKNOWN_CONTENT_TYPE)
 
 
 def gzip(data: bytes) -> bytes:
@@ -105,25 +115,12 @@ def find_files(folder: Path, excluded: List[str]) -> List[Tuple[str, Path]]:
 
 def literal(data: bytes) -> str:
     """The data as C++ string literals, one per line"""
-    pieces = []
-    for byte in data:
-        # Always three digits, so that a digit after it is not taken with it.
-        # A question mark could start a trigraph
-        if 0x20 <= byte < 0x7F and byte not in b'"\\?':
-            pieces.append(chr(byte))
-        else:
-            pieces.append(f"\\{byte:03o}")
-    lines: List[str] = []
-    line: List[str] = []
-    width = 0
-    for piece in pieces:
-        if width + len(piece) > 76:
-            lines.append("".join(line))
-            line, width = [], 0
-        line.append(piece)
-        width += len(piece)
-    lines.append("".join(line))
-    return "\n".join(f'    "{text}"' for text in lines)
+    # A character for each byte. At least one line, also for no data
+    text = data.decode("latin-1")
+    return "\n".join(
+        f'    "{text[start : start + LINE_SIZE].translate(ESCAPES)}"'
+        for start in range(0, len(text) or 1, LINE_SIZE)
+    )
 
 
 def generate(folder: Path, name: str, excluded: List[str]) -> str:
@@ -146,7 +143,7 @@ def generate(folder: Path, name: str, excluded: List[str]) -> str:
             data.append(f"constexpr char {what}_{index}[] =\n{literal(content)};\n")
         table.append(
             f"    {{{{path_{index}, {len(address_bytes)}}},\n"
-            f'     "{content_type(address)}",\n'
+            f'     "{content_type(path)}",\n'
             f"     {{body_{index}, {len(body)}}},\n"
             f"     {{gzip_{index}, {len(compressed)}}}}},\n"
         )

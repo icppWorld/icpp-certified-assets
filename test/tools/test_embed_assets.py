@@ -47,14 +47,16 @@ def embed(folder: Path, *options: str) -> str:
 
 def unescape(literals: str) -> bytes:
     """What C++ makes of adjacent string literals"""
-    data = b""
+    pieces = []
     for text in re.findall(r'^ *"(.*)"$', literals, re.MULTILINE):
         # Octal escapes of three digits are the only ones
         assert re.fullmatch(r'(?:[^"\\?]|\\[0-3][0-7]{2})*', text), text
-        data += re.sub(
-            rb"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]), text.encode("ascii")
+        pieces.append(
+            re.sub(
+                rb"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]), text.encode("ascii")
+            )
         )
-    return data
+    return b"".join(pieces)
 
 
 def read(source: str) -> Embedded:
@@ -91,6 +93,7 @@ def test__files_survive(tmp_path: Path) -> None:
         "empty.css": b"",
         "UPPER.JS": b"1;" * 200,
         "no-extension": b"x",
+        "js": b"x",
         '"quoted" ??=.md': b"x",
     }
     files = read(embed(write(tmp_path / "site", contents)))
@@ -103,6 +106,7 @@ def test__files_survive(tmp_path: Path) -> None:
         "empty.css": "text/css; charset=utf-8",
         "UPPER.JS": "text/javascript; charset=utf-8",
         "no-extension": "application/octet-stream",
+        "js": "application/octet-stream",
         '"quoted" ??=.md': "text/markdown; charset=utf-8",
     }
 
