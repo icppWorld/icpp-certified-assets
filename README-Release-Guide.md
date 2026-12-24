@@ -75,8 +75,10 @@ project, the first public push of a fix, and each publication of an advisory.
 
 ## If something goes wrong
 
-- A workflow that fails before its last step publishes nothing. Fix the cause, merge,
-  and start it again. When the last step fails, look first at what is there: a tag or
-  a draft without its files is deleted before the next try.
+- A workflow that fails before its last step publishes nothing. When nothing needs a
+  change, start it again with the same commit. A fix needs a new release pull request
+  for the same version, from step 1: its merge commit is the one to release.
+- When the last step fails, look first at what is there: a tag or a draft without its
+  files is deleted before the next try.
 - A published release is never replaced: apps pin its hash. Say what is wrong at the
   top of its description, and publish a new patch version.

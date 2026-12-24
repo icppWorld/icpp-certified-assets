@@ -20,6 +20,6 @@ Follow `README-Release-Guide.md` step by step. In addition:
   If the scan cannot run, stop and say so.
 - **Release:** take the commit from the release pull request (`gh pr view <number>
   --json mergeCommit`), not from the head of `main`. If the workflow refuses it, stop
-  and say so.
+  and tell the user why, with the step of the guide that comes next.
 - **Report** the link, the SHA-256 that you checked on the downloaded archive, and the
   breaking changes.
