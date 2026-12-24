@@ -1,0 +1,6 @@
+canisters:
+  - name: example
+    build:
+      steps:
+        - type: pre-built
+          path: build/example.wasm

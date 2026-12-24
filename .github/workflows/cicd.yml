@@ -61,6 +61,8 @@ jobs:
           make test-identity
       - name: static checks
         run: make check-static
+      - name: tests of the build step
+        run: make test-tools
       - name: unit tests on the Mock IC
         run: make test-native
       - name: build the test canister
@@ -72,5 +74,5 @@ jobs:
         run: make deploy
       - name: the answers pass DFINITY's verifier
         run: make test-verify
-      - name: smoke tests, through the gateway
+      - name: smoke tests, through the gateway, also of the example
         run: make test-smoke

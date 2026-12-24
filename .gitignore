@@ -12,3 +12,4 @@ build-native/
 node_modules/
 .mypy_cache/
 .pytest_cache/
+example/src/files.cpp

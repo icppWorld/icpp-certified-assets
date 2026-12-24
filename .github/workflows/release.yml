@@ -1,0 +1,40 @@
+name: release
+
+# A tag such as v0.1.0 makes a release: an archive with what users copy into
+# their repository, and its SHA-256.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - name: its CI on main passed
+        run: |
+          passed=$(gh run list --workflow cicd.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          test "$passed" -gt 0
+      - name: make the release
+        run: |
+          name="icpp-certified-assets-$TAG"
+          git archive --format=tar --prefix="$name/" "$GITHUB_SHA" src tools LICENSE README.md SECURITY.md | gzip -n > "$name.tar.gz"
+          tar -tzf "$name.tar.gz"
+          hash=$(sha256sum "$name.tar.gz" | cut -d ' ' -f 1)
+          printf 'SHA-256 of `%s.tar.gz`:\n\n```\n%s\n```\n' "$name" "$hash" > notes.md
+          gh release create "$TAG" "$name.tar.gz" --verify-tag --title "$TAG" --notes-file notes.md --generate-notes
