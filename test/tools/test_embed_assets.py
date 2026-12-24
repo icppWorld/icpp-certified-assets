@@ -219,8 +219,11 @@ def test__accents(tmp_path: Path) -> None:
 def test__name(tmp_path: Path) -> None:
     """The variable can have another name"""
     folder = write(tmp_path / "site", {"a.txt": b"a"})
-    assert " embedded_files{files};" in embed(folder)
-    assert " my_files{files};" in embed(folder, "--name", "my_files")
+    assert " embedded_files{\n    embed_assets_data::files};\n" in embed(folder)
+    # Also one that the generated file has for something else
+    for name in ("my_files", "files", "body_0"):
+        source = embed(folder, "--name", name)
+        assert f" {name}{{\n    embed_assets_data::files}};\n" in source
 
 
 def test__size_limit(tmp_path: Path) -> None:
@@ -250,6 +253,7 @@ def test__mistakes(tmp_path: Path) -> None:
         ((tmp_path / "empty", output), "no files"),
         ((folder, output, "--exclude", "*"), "no files"),
         ((folder, output, "--name", "a b"), "not a C++ name"),
+        ((folder, output, "--exlude", "*.map"), "unrecognized arguments"),
         ((folder, output, "--name", ""), "not a C++ name"),
     ]:
         output.write_text(earlier, encoding="ascii")

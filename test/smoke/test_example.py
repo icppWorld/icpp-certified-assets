@@ -59,6 +59,7 @@ def check_files(example: Site, folder: Path) -> None:
             assert plain.body == path.read_bytes(), url
             assert plain.headers["x-content-type-options"] == "nosniff", url
             zipped = example.get(url, {"Accept-Encoding": "gzip"})
+            assert zipped.status == 200, url
             body = zipped.body
             if zipped.headers["content-encoding"] == "gzip":
                 body = gzip.decompress(body)

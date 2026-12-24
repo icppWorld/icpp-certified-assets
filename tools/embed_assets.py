@@ -185,13 +185,14 @@ def generate(folder: Path, name: str, excluded: List[str]) -> str:
         fail(f"no files in {folder}")
     return (
         FIRST_LINE + '#include "certified_assets.h"\n\n'
-        "namespace {\n\n"
+        "namespace embed_assets_data {\n\n"
         + "".join(data)
         + "\nconstexpr certified_assets::EmbeddedFile files[] = {\n"
         + "".join(table)
-        + "};\n\n} // namespace\n\n"
+        + "};\n\n} // namespace embed_assets_data\n\n"
         f"extern const std::span<const certified_assets::EmbeddedFile> {name};\n"
-        f"const std::span<const certified_assets::EmbeddedFile> {name}{{files}};\n"
+        f"const std::span<const certified_assets::EmbeddedFile> {name}{{\n"
+        "    embed_assets_data::files};\n"
     )
 
 
@@ -213,7 +214,7 @@ def main() -> None:
         help="leave out what has this name, such as '*.map', or this address, "
         "such as '/docs/*'; can be given more than once",
     )
-    args = parser.parse_args()
+    args, unknown = parser.parse_known_args()
     # So that a build that goes on after an error can't use the previous one
     if args.output.is_file() and args.output.parent != Path("/dev"):
         with args.output.open("rb") as previous:
@@ -221,6 +222,8 @@ def main() -> None:
         if first_line == FIRST_LINE.rstrip().encode("ascii"):
             # Through a link, the file itself
             args.output.resolve().unlink()
+    if unknown:
+        parser.error(f"unrecognized arguments: {' '.join(unknown)}")
     if not args.folder.is_dir():
         fail(f"not a folder: {args.folder}")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.name):
