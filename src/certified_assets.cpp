@@ -63,8 +63,11 @@ bool has_header(const Headers &headers, std::string_view lower_name) {
 // The gateways refuse a response with a malformed header, so it is refused
 // here first, where the message says why
 void check_headers(const Headers &headers) {
+  size_t size = 0;
   constexpr std::string_view name_symbols = "!#$%&'*+-.^_`|~";
   for (const IC_HeaderField &header : headers) {
+    size += header.name.size() + header.value.size() + 8;
+    if (size > max_headers_size) fail("headers too large");
     const bool name_ok =
         !header.name.empty() &&
         std::all_of(header.name.begin(), header.name.end(), [&](char c) {
@@ -219,7 +222,8 @@ void CertifiedAssets::Asset::check_and_hash(const std::string &name) {
   if (status_code < 200 || status_code > 599 || status_code == 206)
     fail("status code not supported: " + std::to_string(status_code) +
          ", for " + name);
-  if (body().size() > max_body_size) fail("body too large: " + name);
+  if (body().size() > max_body_size || gzip.size() > max_body_size)
+    fail("body too large: " + name);
   check_headers(headers);
   plain_hash = hash_response(status_code, response_headers(false), body());
   if (!gzip.empty())

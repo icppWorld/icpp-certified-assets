@@ -38,15 +38,20 @@ jobs:
           cache: npm
           cache-dependency-path: test/verify/package-lock.json
       # wasi-sdk and Rust, which follow from the icpp-pro version alone
+      - id: icpp
+        run: echo "pin=$(grep '^icpp-pro==' requirements.txt)" >> "$GITHUB_OUTPUT"
       - id: toolchain
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.icpp
-          key: icpp-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: icpp-${{ runner.os }}-${{ steps.icpp.outputs.pin }}
       - name: install the tools
         env:
           TOOLCHAIN_RESTORED: ${{ steps.toolchain.outputs.cache-hit }}
         run: |
+          # the sanitizer runtimes, for the native tests
+          sudo apt-get update
+          sudo apt-get install -y "libclang-rt-$(clang++ -dumpversion | cut -d. -f1)-dev"
           pip install -r requirements.txt
           if [ "$TOOLCHAIN_RESTORED" != true ]; then
             icpp install-wasi-sdk
@@ -57,10 +62,7 @@ jobs:
       - name: static checks
         run: make check-static
       - name: unit tests on the Mock IC
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y "libclang-rt-$(clang++ -dumpversion | cut -d. -f1)-dev"
-          make test-native
+        run: make test-native
       - name: build the test canister
         run: make build
       - name: start a local network

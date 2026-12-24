@@ -21,10 +21,10 @@ deploy:
 # All but test-native need the deployed canister
 test: test-native test-verify test-smoke
 
-# The library alone, on icpp's Mock IC. Leaks are not checked: the Mock IC has
-# some of its own.
+# The library alone, on icpp's Mock IC. On Linux, clang needs its sanitizer
+# runtimes: the package libclang-rt-<version>-dev.
 test-native:
-	cd test/canister && icpp build-native && ASAN_OPTIONS=detect_leaks=0 icpp run-native
+	cd test/canister && icpp build-native && icpp run-native
 
 # The answers, checked with DFINITY's own verifier
 test-verify:

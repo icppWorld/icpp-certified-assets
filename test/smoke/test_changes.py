@@ -8,7 +8,13 @@ import pytest
 from canister_site import TEXT, Headers, Site, candid_request
 
 MAX_BODY_SIZE = 2_000_000
+MAX_HEADERS_SIZE = 65_536
 VERSION_2 = "certificate_version = opt (2 : nat16)"
+
+
+def get_request(path: str, more: str = VERSION_2) -> str:
+    """The HttpRequest of a gateway for a path"""
+    return candid_request("GET", path, [], more=more)
 
 
 @pytest.fixture(name="empty_site")
@@ -68,7 +74,7 @@ def test__change_without_certify(empty_site: Site) -> None:
     proof that doesn't hold"""
     site = empty_site
     site.set("/a", "a")
-    request = candid_request("GET", "/embedded/", [], more=VERSION_2)
+    request = get_request("/embedded/")
     assert "call certify after a change" in site.try_call("http_request", request)
     assert site.get("/embedded/").status >= 500
     site.certify()
@@ -80,7 +86,7 @@ def test__http_request(empty_site: Site) -> None:
     """A query gets a certificate. A call through consensus gets none, since it
     needs none, and the same answer otherwise."""
     site = empty_site
-    request = candid_request("GET", "/embedded/", [], more=VERSION_2)
+    request = get_request("/embedded/")
     query = site.call("http_request", request, query=True)
     update = site.call("http_request", request, query=False)
     for reply in (query, update):
@@ -95,14 +101,14 @@ def test__http_request(empty_site: Site) -> None:
 def test__certificate_version(empty_site: Site) -> None:
     """The version that a gateway asks for makes no difference"""
     for more in ["", "certificate_version = null", VERSION_2]:
-        request = candid_request("GET", "/nope", [], more=more)
+        request = get_request("/nope", more)
         assert "version=2" in empty_site.call("http_request", request, query=True)
 
 
 @pytest.mark.parametrize("path", ["/embedded/", "/nope", "/a/b/c/d/e/f"])
 def test__cost(empty_site: Site, path: str) -> None:
     """An answer takes a small part of the 5 billion instructions of a query"""
-    request = candid_request("GET", path, [], more=VERSION_2)
+    request = get_request(path)
     reply = empty_site.call("http_request_cost", request, query=True)
     match = re.match(r"\(([0-9_]+)", reply)
     assert match, reply
@@ -112,8 +118,7 @@ def test__cost(empty_site: Site, path: str) -> None:
 
 
 def test__largest_body(empty_site: Site) -> None:
-    """The largest body passes the gateway, and fits in a reply that goes
-    through consensus; one byte more is refused"""
+    """The largest body passes the gateway; one byte more is refused"""
     site = empty_site
     body = "0123456789" * (MAX_BODY_SIZE // 10)
     site.set("/big", body)
@@ -121,10 +126,22 @@ def test__largest_body(empty_site: Site) -> None:
     answer = site.get("/big")
     assert answer.status == 200
     assert answer.body.decode() == body
-    request = candid_request("GET", "/big", [], more=VERSION_2)
-    assert "status_code = 200" in site.call("http_request", request, query=False)
     assert "body too large" in site.try_set("/big", body + "x")
     assert site.get("/big").status == 200
+
+
+def test__largest_response(empty_site: Site) -> None:
+    """The largest body and headers together fit in a reply that goes through
+    consensus; headers of one byte more are refused"""
+    site = empty_site
+    # A name of one byte, and 8 for each header
+    value = "x" * (MAX_HEADERS_SIZE - 9)
+    site.set("/big", "x" * MAX_BODY_SIZE, headers=[("a", value)])
+    site.certify()
+    reply = site.call("http_request", get_request("/big"), query=False)
+    assert "status_code = 200" in reply
+    refused = site.try_set("/b", headers=[("a", value + "x")])
+    assert "headers too large" in refused
 
 
 @pytest.mark.parametrize(

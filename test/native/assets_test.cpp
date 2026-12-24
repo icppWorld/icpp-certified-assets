@@ -4,6 +4,7 @@
 #include "certified_assets.h"
 #include "check.h"
 #include "cppcodec/base64_rfc4648.hpp"
+#include "cppcodec/hex_lower.hpp"
 #include "global.h"
 #include "proof.h"
 
@@ -54,16 +55,6 @@ std::string certified_data() {
   return {data.begin(), data.end()};
 }
 
-std::string hex(const std::string &bytes) {
-  std::string out;
-  for (const char c : bytes) {
-    const auto byte = static_cast<unsigned char>(c);
-    out += "0123456789abcdef"[byte >> 4];
-    out += "0123456789abcdef"[byte & 15];
-  }
-  return out;
-}
-
 // The hash of a response as it was sent, as in the HTTP gateway protocol
 std::string response_hash(const IC_HttpResponse &response) {
   std::vector<std::string> fields;
@@ -84,11 +75,6 @@ std::string response_hash(const IC_HttpResponse &response) {
       {as_bytes(sha256({joined})), as_bytes(sha256({body_of(response)}))})));
 }
 
-std::string decode(const std::string &base64) {
-  const std::vector<uint8_t> bytes = cppcodec::base64_rfc4648::decode(base64);
-  return {bytes.begin(), bytes.end()};
-}
-
 // Checks the certificate of a response as a gateway does. parts are those of
 // the path in the tree; found is false when the fallback must have answered.
 void check_certificate(const IC_HttpResponse &response, const Path &parts,
@@ -107,7 +93,8 @@ void check_certificate(const IC_HttpResponse &response, const Path &parts,
     const std::string field = fields[name];
     CHECK_FOR(field.size() > 2 && field.front() == ':' && field.back() == ':',
               note + ": " + name);
-    return decode(field.substr(1, field.size() - 2));
+    return cppcodec::base64_rfc4648::decode<std::string>(
+        field.substr(1, field.size() - 2));
   };
   CHECK_FOR(fields.size() == 4, note);
   CHECK_FOR(fields["version"] == "2", note);
@@ -158,7 +145,7 @@ void known_root() {
   assets.set("/old", {308, {{"Location", "/new"}}, ""});
   assets.add({&zipped_file, 1});
   certify(assets);
-  CHECK(hex(certified_data()) ==
+  CHECK(cppcodec::hex_lower::encode(certified_data()) ==
         "1818cc60fb3c19950b7adcd521072b17c0a851bcf59b9e56f9150d15c0bedc73");
 }
 
@@ -409,7 +396,8 @@ void changes_need_certify() {
   const auto needs_certify = [&] {
     const bool refused = traps("call certify", [&] { get(assets, "/a"); });
     certify(assets);
-    return refused && get(assets, "/a").status_code != 0;
+    get(assets, "/a"); // must not trap now
+    return refused;
   };
   CHECK(needs_certify());
   CHECK(!needs_certify());
@@ -528,10 +516,30 @@ void size_limit() {
       traps("too large", [&] { assets.set_fallback(text_response(too_big)); }));
   const EmbeddedFile file = {"/b", "text/plain", too_big, ""};
   CHECK(traps("too large", [&] { assets.add({&file, 1}); }));
+  const EmbeddedFile zipped = {"/b", "text/plain", "b", too_big};
+  CHECK(traps("too large", [&] { assets.add({&zipped, 1}); }));
   certify(assets);
   const IC_HttpResponse response = get(assets, "/big");
   CHECK(response.body.size() == max_body_size);
   check_certificate(response, {"big"}, true, "the largest body");
+}
+
+void headers_size_limit() {
+  CertifiedAssets assets;
+  // A name of one byte, and 8 for each header
+  const std::string value(max_headers_size - 9, 'x');
+  assets.set("/a", {200, {{"a", value}}, ""});
+  CHECK(traps("headers too large",
+              [&] { assets.set("/b", {200, {{"a", value + "x"}}, ""}); }));
+  CHECK(traps("headers too large", [&] {
+    assets.set_fallback({200, {{"a", value}, {"b", ""}}, ""});
+  }));
+  const Headers many(max_headers_size / 9, {"a", ""});
+  assets.set("/many", {200, many, ""});
+  Headers too_many = many;
+  too_many.push_back({"a", ""});
+  CHECK(traps("headers too large",
+              [&] { assets.set("/b", {200, too_many, ""}); }));
 }
 
 void refused_changes_change_nothing() {
@@ -621,6 +629,7 @@ const std::vector<NativeTest> assets_tests = {
     {"the characters of headers", header_characters},
     {"paths", paths},
     {"the size limit", size_limit},
+    {"the size limit of headers", headers_size_limit},
     {"refused changes change nothing", refused_changes_change_nothing},
     {"the rest of a request makes no difference",
      the_rest_of_a_request_makes_no_difference},

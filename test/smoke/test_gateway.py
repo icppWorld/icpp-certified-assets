@@ -2,7 +2,7 @@
 
 import gzip
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, Iterator, Optional
+from typing import Dict, Optional
 
 import pytest
 
@@ -40,7 +40,7 @@ STATUS_CODES = [
 
 
 @pytest.fixture(scope="module", autouse=True)
-def files(site: Site) -> Iterator[None]:
+def files(site: Site) -> None:
     """The files of these tests; none of the tests changes them"""
     html = ("Content-Type", "text/html; charset=utf-8")
     site.set("/index.html", PAGE, headers=[html, ("X-Test", "one")])
@@ -66,7 +66,6 @@ def files(site: Site) -> Iterator[None]:
     for status in STATUS_CODES:
         site.set(f"/status/{status}", f"status {status}", status)
     site.certify()
-    yield
 
 
 def test__page(site: Site) -> None:

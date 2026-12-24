@@ -19,9 +19,11 @@ namespace certified_assets {
 
 using Headers = std::vector<IC_HeaderField>;
 
-// The largest body of a response, in bytes. The IC's limit for a reply to
-// another canister is 2 MiB, and the headers need some of it.
+// The largest body of a response, and the largest headers: their names and
+// values, and 8 bytes for each. In bytes. Together they fit in the 2 MiB that
+// the IC allows for a reply to another canister.
 inline constexpr size_t max_body_size = 2'000'000;
+inline constexpr size_t max_headers_size = 65'536;
 
 // A file that was compiled into the wasm. Its data is not copied.
 struct EmbeddedFile {

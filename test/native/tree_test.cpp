@@ -4,6 +4,7 @@
 
 #include "certified_assets_tree.h"
 #include "check.h"
+#include "cppcodec/hex_lower.hpp"
 #include "proof.h"
 
 using namespace certified_assets;
@@ -11,14 +12,6 @@ using namespace std::string_literals;
 using Path = HashTree::Path;
 
 namespace {
-
-std::string hex(const Hash &hash) {
-  std::string out;
-  for (const uint8_t byte : hash)
-    for (const int digit : {byte >> 4, byte & 15})
-      out += "0123456789abcdef"[digit];
-  return out;
-}
 
 HashTree tree_of(const std::vector<Path> &paths) {
   HashTree tree;
@@ -42,9 +35,9 @@ std::string cbor_head(uint8_t major_type, uint64_t value) {
 }
 
 void sha256_vectors() {
-  CHECK(hex(sha256({})) ==
+  CHECK(cppcodec::hex_lower::encode(sha256({})) ==
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-  CHECK(hex(sha256({"abc"})) ==
+  CHECK(cppcodec::hex_lower::encode(sha256({"abc"})) ==
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   // Any split of the input, over the borders of a block of 64 bytes
   const std::string text(200, 'x');
@@ -72,7 +65,7 @@ void cbor_heads() {
 void empty_tree() {
   const HashTree tree = tree_of({});
   // SHA-256 of "\x10ic-hashtree-leaf"
-  CHECK(hex(tree.root_hash()) ==
+  CHECK(cppcodec::hex_lower::encode(tree.root_hash()) ==
         "d001f3e7b82166c6d343a1efe776e96ac02a23a51e0898bc2c4e323fce0e622c");
   CHECK(tree.depth_of({"a"}) == 0);
   CHECK(look_up(proof_of(tree, {{"a"}}), {"a"}) == Lookup::Absent);
