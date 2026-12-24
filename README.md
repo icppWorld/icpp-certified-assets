@@ -15,11 +15,19 @@ such as `<canister-id>.raw.icp0.io`. This library makes the certificates, in C++
 
 ## Use it
 
-1. Take `src/` and `tools/` from the archive of a
-   [release](https://github.com/icppWorld/icpp-certified-assets/releases), whose
-   notes have its SHA-256, and put them in your repository, for example in
-   `vendor/icpp-certified-assets`. It needs icpp-pro 7.6.0 or later, and nothing
-   else.
+1. Download the archive of a
+   [release](https://github.com/icppWorld/icpp-certified-assets/releases), compare
+   its SHA-256 with the one in the release's description, and unpack it in your
+   repository as `vendor/icpp-certified-assets`:
+
+   ```bash
+   sha256sum icpp-certified-assets-vX.Y.Z.tar.gz
+   mkdir -p vendor/icpp-certified-assets
+   tar -xzf icpp-certified-assets-vX.Y.Z.tar.gz --strip-components 1 -C vendor/icpp-certified-assets
+   ```
+
+   Commit it, and note the SHA-256 with it. `version.txt` in it says which release
+   it is. It needs icpp-pro 7.6.0 or later, and nothing else.
 
 2. Add it to your `icpp.toml`:
 
@@ -80,6 +88,18 @@ icp network start -d
 icp deploy
 ```
 
+## Update it
+
+Your canister keeps the version that it was built with. To hear of new ones, also
+those that fix a vulnerability, choose Watch > Custom > Releases on
+[GitHub](https://github.com/icppWorld/icpp-certified-assets). Then:
+
+1. Read the [release notes](docs/release-notes) of every version after yours, up to
+   the new one: "Breaking changes" and "Update notes".
+2. Delete `vendor/icpp-certified-assets`, and unpack the new archive in its place, as
+   in step 1 above.
+3. Run `embed_assets.py`, build, test, and upgrade your canister.
+
 ## Good to know
 
 - **Call `certify` after every change**, before the message ends. Until then,
@@ -119,9 +139,7 @@ nothing to pay for a query.
 | `make test-verify`  | Checks its answers with DFINITY's own verifier                        |
 | `make test-smoke`   | Tests it, and the example, through the gateway of the local network   |
 
-To release, push a tag such as `v0.1.0` for a commit on `main` whose CI passed.
-The [release workflow](.github/workflows/release.yml) checks that, makes the
-archive, and puts its SHA-256 in the notes.
+To release, follow the [release guide](README-Release-Guide.md).
 
 ## License
 

@@ -1,7 +1,8 @@
 # icpp-certified-assets
 
-[README.md](README.md) says what the library does, how to test it and how to
-release it.
+[README.md](README.md) says what the library does and how to test it, and
+[README-Release-Guide.md](README-Release-Guide.md) how to release it, also when a
+released version has a vulnerability.
 
 - `src/` and `tools/` are what users copy into their repository: they need nothing
   but icpp-pro and Python's standard library.
