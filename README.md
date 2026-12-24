@@ -6,7 +6,8 @@ with [icpp-pro](https://github.com/icppWorld/icpp-pro).
 The HTTP gateways of the Internet Computer check each answer of a canister
 against a certificate, and refuse it when a node changed it
 ([response verification](https://docs.internetcomputer.org/references/http-gateway-protocol-spec),
-version 2). This library makes the certificates, in C++:
+version 2). They do so at `<canister-id>.icp0.io`, not at the `raw` addresses,
+such as `<canister-id>.raw.icp0.io`. This library makes the certificates, in C++:
 
 - files that are compiled into the wasm, so that a hash of the wasm covers them
 - answers that the canister sets at run time, with any headers and status code
@@ -39,8 +40,8 @@ version 2). This library makes the certificates, in C++:
 
    The same folder gives the same C++ file, on every system: an accent is always
    one with its letter (Unicode NFC) in an address. The compressed copies come
-   from Python's zlib, so for builds that anyone can reproduce, fix the version of
-   Python as well.
+   from the zlib that Python uses, so for builds that anyone can reproduce, fix
+   the versions of both, for example with a container image.
 
 4. Serve them:
 

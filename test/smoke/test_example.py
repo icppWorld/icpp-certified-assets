@@ -46,7 +46,7 @@ def build(folder: Path) -> str:
 def check_files(example: Site, folder: Path) -> None:
     """Compares each file with what the gateway serves"""
     for path in sorted(folder.rglob("*")):
-        if not path.is_file() or path.name.startswith("._"):
+        if not path.is_file() or path.name.startswith(("._", ".DS_Store")):
             continue
         name = path.relative_to(folder).as_posix()
         address = f"/{unicodedata.normalize('NFC', name)}"
