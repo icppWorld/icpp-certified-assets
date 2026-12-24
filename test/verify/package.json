@@ -1,0 +1,12 @@
+{
+  "name": "verify",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@dfinity/response-verification": "4.0.2",
+    "@icp-sdk/core": "6.1.5"
+  }
+}

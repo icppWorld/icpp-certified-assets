@@ -1,0 +1,65 @@
+name: cicd
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  ICP_CLI_VERSION: "1.11.0"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # `icp network start` downloads from the GitHub API, which refuses
+      # unauthenticated requests of the shared runners at times
+      ICP_CLI_GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: test/verify/package-lock.json
+      # wasi-sdk and Rust, which follow from the icpp-pro version alone
+      - id: toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.icpp
+          key: icpp-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+      - name: install the tools
+        env:
+          TOOLCHAIN_RESTORED: ${{ steps.toolchain.outputs.cache-hit }}
+        run: |
+          pip install -r requirements.txt
+          if [ "$TOOLCHAIN_RESTORED" != true ]; then
+            icpp install-wasi-sdk
+            icpp install-rust
+          fi
+          npm install -g "@icp-sdk/icp-cli@$ICP_CLI_VERSION"
+          make test-identity
+      - name: static checks
+        run: make check-static
+      - name: build the test canister
+        run: make build
+      - name: start a local network
+        working-directory: test/canister
+        run: icp network start -d
+      - name: the answers pass DFINITY's verifier and the gateway
+        run: make test
