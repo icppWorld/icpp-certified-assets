@@ -85,11 +85,11 @@ export const assertRefused = (request, response, what) =>
   );
 
 // The answer through the gateway, on the address where it checks the proof
-export const getThroughGateway = (path, headers = {}) =>
+export const getThroughGateway = (path, headers = {}, method = 'GET') =>
   new Promise((resolve, reject) => {
     const host = `${canisterId.toText()}.localhost:${gateway.port}`;
     http
-      .get({ host: '127.0.0.1', port: gateway.port, path, headers: { ...headers, Host: host } }, (message) => {
+      .request({ host: '127.0.0.1', port: gateway.port, method, path, headers: { ...headers, Host: host } }, (message) => {
         const chunks = [];
         message.on('data', (chunk) => chunks.push(chunk));
         message.on('end', () =>
@@ -97,5 +97,6 @@ export const getThroughGateway = (path, headers = {}) =>
         );
         message.on('error', reject);
       })
-      .on('error', reject);
+      .on('error', reject)
+      .end();
   });

@@ -13,8 +13,21 @@ namespace {
 
 std::unique_ptr<CertifiedAssets> assets;
 
+constexpr char gzip[] =
+    "\037\213\010\000\000\000\000\000\002\377\113\315\115\112\115\111\111"
+    "\115\121\110\305\311\340\002\000\131\214\056\175\044\000\000\000";
+constexpr certified_assets::EmbeddedFile embedded[] = {
+    {"/embedded/index.html",
+     "text/plain",
+     "embedded embedded embedded embedded\n",
+     {gzip, sizeof(gzip) - 1}},
+};
+
 void start(IC_API &ic_api) {
   assets = std::make_unique<CertifiedAssets>();
+  assets->add(embedded, [](const certified_assets::EmbeddedFile &) {
+    return certified_assets::Headers{{"X-Embedded", "yes"}};
+  });
   assets->set("/index.html",
               {200,
                {{"Content-Type", "text/html; charset=utf-8"}},
@@ -100,7 +113,8 @@ void certify() {
 void reset() {
   IC_API ic_api(CanisterUpdate{std::string(__func__)}, false);
   ic_api.from_wire();
-  assets = std::make_unique<CertifiedAssets>();
+  start(ic_api);
+  assets->remove("/index.html");
   assets->certify(ic_api);
   ic_api.to_wire();
 }

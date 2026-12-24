@@ -19,8 +19,9 @@ namespace certified_assets {
 
 using Headers = std::vector<IC_HeaderField>;
 
-// The largest body of a response, in bytes
-inline constexpr size_t max_body_size = 2 * 1024 * 1024;
+// The largest body of a response, in bytes. The IC's limit for a reply to
+// another canister is 2 MiB, and the headers need some of it.
+inline constexpr size_t max_body_size = 2'000'000;
 
 // A file that was compiled into the wasm. Its data is not copied.
 struct EmbeddedFile {
@@ -49,7 +50,8 @@ public:
 
   // Adds files that were compiled into the wasm, with their content type and
   // the headers that headers_for returns for each. A Content-Type among these
-  // replaces the file's own.
+  // replaces the file's own. An embedded file can't replace another answer, nor
+  // be replaced or removed later.
   void
   add(std::span<const EmbeddedFile> files,
       const std::function<Headers(const EmbeddedFile &)> &headers_for = {});
@@ -81,6 +83,7 @@ private:
     std::string own_body;           // of a Response
     std::string_view embedded_body; // of an EmbeddedFile
     std::string_view gzip;
+    bool embedded = false;
     // The hashes of the complete responses
     Hash plain_hash{};
     Hash gzip_hash{};
@@ -92,6 +95,7 @@ private:
   };
 
   void store(const std::string &path, Asset asset);
+  void check_not_embedded(const std::string &path) const;
   const Asset *find(const std::string &path) const;
   void insert(HashTree::Path path, const Asset &asset);
   std::string certificate_header(const std::vector<uint8_t> &certificate,

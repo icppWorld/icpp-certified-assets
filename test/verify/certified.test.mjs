@@ -2,6 +2,7 @@
 // through the gateway of the local network. See the Makefile for how to run it.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import {
   assertRefused,
   canister,
@@ -40,6 +41,50 @@ test('a page passes the gateway', async () => {
   assert.equal(body.toString(), page);
   assert.equal(headers['content-type'], 'text/html; charset=utf-8');
   assert.equal(headers['x-test'], 'one');
+});
+
+test('a query string and HEAD pass the gateway', async () => {
+  assert.equal((await getThroughGateway('/index.html?v=1&x=%2F')).body.toString(), page);
+  const head = await getThroughGateway('/', {}, 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.headers['x-test'], 'one');
+  assert.equal(head.body.length, 0);
+});
+
+test('an embedded file is served plain and compressed, on one address', async () => {
+  const body = 'embedded embedded embedded embedded\n';
+  const encodings = [
+    [[], false],
+    [[['accept-encoding', 'br, identity']], false],
+    [[['accept-encoding', 'gzip;q=0, br']], false],
+    [[['accept-encoding', 'gzip; Q=0.000']], false],
+    [[['Accept-Encoding', 'br, GZIP;q=0.5, identity']], true],
+    [[['accept-encoding', 'gzip']], true],
+  ];
+  for (const [headers, compressed] of encodings) {
+    for (const url of ['/embedded/', '/embedded/index.html']) {
+      const response = await getVerified(url, headers);
+      const names = new Map(response.headers);
+      assert.equal(names.get('Content-Encoding'), compressed ? 'gzip' : undefined);
+      assert.equal(names.get('Vary'), 'Accept-Encoding');
+      assert.equal(names.get('Content-Type'), 'text/plain');
+      assert.equal(names.get('X-Embedded'), 'yes');
+      const received = Uint8Array.from(response.body);
+      assert.equal(text(compressed ? gunzipSync(received) : received), body);
+    }
+  }
+  const zipped = await getThroughGateway('/embedded/', { 'Accept-Encoding': 'gzip' });
+  assert.equal(zipped.status, 200);
+  assert.equal(zipped.headers['content-encoding'], 'gzip');
+  assert.equal(gunzipSync(zipped.body).toString(), body);
+  assert.equal((await getThroughGateway('/embedded/')).body.toString(), body);
+});
+
+test('an embedded file cannot be replaced or removed', async () => {
+  for (const path of ['/embedded/index.html', '/embedded/']) {
+    await assert.rejects(setFile(path, 'x'), /embedded file/);
+    await assert.rejects(canister.remove(path), /embedded file/);
+  }
 });
 
 test('the gateway refuses forged answers', async () => {
@@ -114,6 +159,17 @@ test('other status codes', async () => {
   assert.equal(headers.location, 'https://example.com/new');
 });
 
+test('a page as the fallback', async () => {
+  await setFile('*', 'any page', { headers: [['Content-Type', 'text/html'], ['X-Test', 'fallback']] });
+  await canister.certify();
+  assert.equal(text((await getVerified('/a/b/c?d')).body), 'any page');
+  const { status, headers, body } = await getThroughGateway('/a/b/c?d=e');
+  assert.equal(status, 200);
+  assert.equal(headers['x-test'], 'fallback');
+  assert.equal(body.toString(), 'any page');
+  assert.equal(text((await getVerified('/docs/')).body), 'docs');
+});
+
 test('an answer needs certify after a change', async () => {
   await setFile('/new.txt', 'new');
   await assert.rejects(canister.http_request(requestFor('/')), /call certify/);
@@ -122,7 +178,7 @@ test('an answer needs certify after a change', async () => {
   assert.equal(await canister.remove('/new.txt'), true);
   assert.equal(await canister.remove('/new.txt'), false);
   await canister.certify();
-  assert.equal((await getVerified('/new.txt')).status_code, 404);
+  assert.equal(text((await getVerified('/new.txt')).body), 'any page');
 });
 
 test('mistakes are refused', async () => {

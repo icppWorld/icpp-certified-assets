@@ -32,6 +32,6 @@ service : {
   set : (HttpUpdateRequest) -> ();
   remove : (text) -> (bool);
   certify : () -> ();
-  // Forgets all answers and the fallback
+  // Forgets all answers but the embedded file, and the fallback
   reset : () -> ();
 };

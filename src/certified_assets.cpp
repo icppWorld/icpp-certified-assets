@@ -23,7 +23,7 @@ constexpr const char *tree_prefix = "http_expr";
 constexpr const char *exact_end = "<$>";
 constexpr const char *wildcard_end = "<*>";
 
-constexpr const char *index_file = "index.html";
+constexpr std::string_view index_file = "index.html";
 
 [[noreturn]] void fail(const std::string &message) {
   IC_API::trap("certified_assets: " + message);
@@ -100,6 +100,14 @@ std::string join_path(const HashTree::Path &parts) {
   for (const std::string &part : parts)
     path += '/' + part;
   return path;
+}
+
+// The folder that a path answers for: "/docs/" for "/docs/index.html", and
+// empty for a path that isn't an index file
+std::string folder_of(std::string_view path) {
+  if (!path.ends_with(index_file)) return {};
+  path.remove_suffix(index_file.size());
+  return path.ends_with('/') ? std::string(path) : std::string();
 }
 
 int hex_digit(char c) {
@@ -227,17 +235,22 @@ void CertifiedAssets::add(
     std::span<const EmbeddedFile> files,
     const std::function<Headers(const EmbeddedFile &)> &headers_for) {
   for (const EmbeddedFile &file : files) {
+    const std::string path(file.path);
+    if (find(path) != nullptr || m_assets.contains(folder_of(path)))
+      fail("there is already an answer for " + path);
     Asset asset;
+    asset.embedded = true;
     if (headers_for) asset.headers = headers_for(file);
     if (!has_header(asset.headers, "content-type"))
       asset.headers.push_back({"Content-Type", std::string(file.content_type)});
     asset.embedded_body = file.body;
     asset.gzip = file.gzip;
-    store(std::string(file.path), std::move(asset));
+    store(path, std::move(asset));
   }
 }
 
 void CertifiedAssets::set(const std::string &path, Response response) {
+  check_not_embedded(path);
   store(path, Asset(std::move(response)));
 }
 
@@ -262,16 +275,23 @@ void CertifiedAssets::store(const std::string &path, Asset asset) {
 }
 
 bool CertifiedAssets::remove(const std::string &path) {
+  check_not_embedded(path);
   if (m_assets.erase(path) == 0) return false;
   m_certified = false;
   return true;
+}
+
+void CertifiedAssets::check_not_embedded(const std::string &path) const {
+  const Asset *asset = find(path);
+  if (asset != nullptr && asset->embedded)
+    fail("an embedded file answers for " + path);
 }
 
 const CertifiedAssets::Asset *
 CertifiedAssets::find(const std::string &path) const {
   auto it = m_assets.find(path);
   if (it == m_assets.end() && path.ends_with('/'))
-    it = m_assets.find(path + index_file);
+    it = m_assets.find(path + std::string(index_file));
   return it == m_assets.end() ? nullptr : &it->second;
 }
 
@@ -295,11 +315,9 @@ void CertifiedAssets::certify(IC_API &ic_api) {
   };
   for (const auto &[path, asset] : m_assets) {
     insert_exact(path, asset);
-    if (path.ends_with(std::string("/") + index_file)) {
-      const std::string folder =
-          path.substr(0, path.size() - std::string_view(index_file).size());
-      if (!m_assets.contains(folder)) insert_exact(folder, asset);
-    }
+    const std::string folder = folder_of(path);
+    if (!folder.empty() && !m_assets.contains(folder))
+      insert_exact(folder, asset);
   }
   insert({wildcard_end}, m_fallback);
   m_tree.compute_hashes();
