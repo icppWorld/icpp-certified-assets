@@ -165,15 +165,25 @@ def test__exclude(tmp_path: Path, options: List[str], left: List[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    "pattern", ["A.JS", "*.css", "docs/*.map", "docs/", "/docs/", "/b.js.map"]
+    "pattern", ["docs", "docs/", "/docs/", "docs/*.map", "/docs/*", "docs/b*"]
 )
-def test__exclude_nothing(tmp_path: Path, pattern: str) -> None:
-    """A pattern with a mistake would let through what it should leave out"""
+def test__exclude_slashes(tmp_path: Path, pattern: str) -> None:
+    """An address can be written without the first slash, or with a last one"""
     folder = write(tmp_path / "site", {"a.js": b"a", "docs/b.js.map": b"b"})
     result = run(folder, tmp_path / "out.cpp", "--exclude", pattern)
-    assert result.returncode != 0
-    assert f"--exclude matches nothing: {pattern}" in result.stderr
-    assert not (tmp_path / "out.cpp").exists()
+    assert (result.returncode, result.stderr) == (0, "")
+    assert list(read((tmp_path / "out.cpp").read_text("ascii"))) == ["/a.js"]
+
+
+@pytest.mark.parametrize("pattern", ["A.JS", "*.css", "/b.js.map", ".env"])
+def test__exclude_nothing(tmp_path: Path, pattern: str) -> None:
+    """A pattern that matches nothing could be a mistake, or for a file that is
+    only there at times: the script says so, and goes on"""
+    folder = write(tmp_path / "site", {"a.js": b"a", "docs/b.js.map": b"b"})
+    result = run(folder, tmp_path / "out.cpp", "--exclude", pattern)
+    assert result.returncode == 0
+    assert result.stderr == f"embed_assets: nothing to exclude for {pattern}\n"
+    assert len(read((tmp_path / "out.cpp").read_text("ascii"))) == 2
 
 
 def test__accents(tmp_path: Path) -> None:
@@ -181,6 +191,9 @@ def test__accents(tmp_path: Path) -> None:
     the disk has them apart"""
     folder = write(tmp_path / "site", {"cafe\u0301.txt": b"one"})
     assert list(read(embed(folder))) == ["/caf\u00e9.txt"]
+    write(folder, {"b.txt": b"b"})
+    for pattern in ("cafe\u0301.txt", "caf\u00e9.txt"):
+        assert list(read(embed(folder, "--exclude", pattern))) == ["/b.txt"]
     write(folder, {"caf\u00e9.txt": b"two"})
     if len(list(folder.glob("caf*"))) < 2:
         pytest.skip("this file system takes the two names as one")
@@ -211,7 +224,8 @@ def test__size_limit(tmp_path: Path) -> None:
 
 
 def test__mistakes(tmp_path: Path) -> None:
-    """Mistakes stop the build with a message, and write nothing"""
+    """Mistakes stop the build with a message, and leave no output, also not
+    that of an earlier build"""
     folder = write(tmp_path / "site", {"a.txt": b"a"})
     (tmp_path / "empty").mkdir()
     output = tmp_path / "out.cpp"
@@ -223,6 +237,7 @@ def test__mistakes(tmp_path: Path) -> None:
         ((folder, output, "--name", "a b"), "not a C++ name"),
         ((folder, output, "--name", ""), "not a C++ name"),
     ]:
+        output.write_text("an earlier build", encoding="ascii")
         result = run(*arguments)
         assert result.returncode != 0
         assert message in result.stderr

@@ -91,8 +91,18 @@ def gzip(data: bytes) -> bytes:
     return header + deflated + struct.pack("<II", zlib.crc32(data), len(data))
 
 
+def normalized(pattern: str) -> str:
+    """An --exclude pattern in the form of what it is compared with: a name, or
+    an address, which starts with a slash and doesn't end in one"""
+    pattern = unicodedata.normalize("NFC", pattern).rstrip("/")
+    if "/" in pattern and not pattern.startswith("/"):
+        pattern = f"/{pattern}"
+    return pattern
+
+
 def find_files(folder: Path, excluded: List[str]) -> List[Tuple[str, Path]]:
     """The files with their address, in the order of the addresses"""
+    excluded = [normalized(pattern) for pattern in excluded]
     unused = set(excluded)
 
     def walk(directory: Path, prefix: str) -> Iterator[Tuple[str, Path]]:
@@ -122,8 +132,8 @@ def find_files(folder: Path, excluded: List[str]) -> List[Tuple[str, Path]]:
                 yield address, entry
 
     files = sorted(walk(folder, ""))
-    if unused:
-        fail(f"--exclude matches nothing: {', '.join(sorted(unused))}")
+    for pattern in sorted(unused):
+        print(f"embed_assets: nothing to exclude for {pattern}", file=sys.stderr)
     addresses = [address for address, _ in files]
     for first, second in zip(addresses, addresses[1:]):
         if first == second:
@@ -196,9 +206,11 @@ def main() -> None:
         default=[],
         metavar="PATTERN",
         help="leave out what has this name, such as '*.map', or this address, "
-        "such as '/docs/*'; can be given more than once; it must match something",
+        "such as '/docs/*'; can be given more than once",
     )
     args = parser.parse_args()
+    # So that a build that goes on after an error can't use the previous one
+    args.output.unlink(missing_ok=True)
     if not args.folder.is_dir():
         fail(f"not a folder: {args.folder}")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.name):
